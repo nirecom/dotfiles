@@ -75,4 +75,6 @@ claude-global/rules/language.md
 WORKTREE_NOTES.md
 # .codegraph/ (CodeGraph index DB — holds verbatim source of the indexed repo)
 .codegraph/
+# .claude/worktrees/ (in-repo worktree base; nested worktrees created by /worktree-start)
+.claude/worktrees/
 # --- END agents-managed ---
