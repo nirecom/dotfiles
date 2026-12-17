@@ -2,6 +2,19 @@
   "version": 1,
   "migrate": {
     "tracker": "done",
-    "issues": "done"
+    "issues": "done",
+    "tests": "done"
+  },
+  "tests": {
+    "dir": "tests",
+    "categorization": "by-type",
+    "categories": [
+      {
+        "dir": "fix-profile-common-startup-fetch"
+      }
+    ],
+    "supportDirs": [],
+    "testHarness": "off",
+    "caseMarker": "off"
   }
 }
