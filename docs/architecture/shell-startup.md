@@ -36,7 +36,15 @@ login
 PowerShell startup
   → Microsoft.PowerShell_profile.ps1 (symlink → install/win/profile.ps1)
     → ssh-agent start + load all keys ($HOME\.ssh\id_*)
-    → git fetch + merge --ff-only (auto-pull dotfiles, 3s timeout)
+    → git fetch + merge --ff-only (auto-pull dotfiles, agents, fornix-agent and
+      the repos in ~/.config/dotfiles/fetch-repos.txt)
+      → Fetches run in parallel, each detached from the console: ssh children
+        sharing it can leave its input mode at 0, which breaks `git add -p`.
+      → Fetches never prompt (ssh, git credentials, Git Credential Manager),
+        because a detached prompt would be invisible.
+      → A fetch that fails or exceeds its 3s wait prints one warning naming the
+        repo and skips its merge. The git error text is not shown; run
+        `git fetch` by hand to see it.
     → Repair broken file symlinks (atomic save detection, ~20ms)
     → ~/.local/bin PATH addition
     → Starship prompt init
