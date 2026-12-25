@@ -7,13 +7,11 @@
   },
   "tests": {
     "dir": "tests",
-    "categorization": "by-type",
-    "categories": [
-      {
-        "dir": "fix-profile-common-startup-fetch"
-      }
+    "categorization": "flat",
+    "supportDirs": [
+      "fix-profile-common-startup-fetch",
+      "main-startup-fetch-detach"
     ],
-    "supportDirs": [],
     "testHarness": "off",
     "caseMarker": "off"
   }

@@ -125,22 +125,74 @@ if ((Get-Command aws -ErrorAction SilentlyContinue) -and $env:AWS_WORK_DIR) {
 
 if (Test-Path "$AgentsDir\profile-snippet.ps1") { . "$AgentsDir\profile-snippet.ps1" }
 
+function Start-StartupFetch {
+    param([string]$RepoPath, [string]$GitPath)
+    $process = $null
+    try {
+        if (-not $GitPath) { $GitPath = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $GitPath
+        $psi.Arguments = "-C `"$($RepoPath -replace '(\\+)$', '$1$1')`" fetch --quiet"
+        # Parallel ssh children sharing this console can leave its input mode at 0, which breaks
+        # `git add -p`. Without the redirects, pwsh 7 leaks the child's output when its own is piped.
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'
+        $psi.EnvironmentVariables['GCM_INTERACTIVE'] = 'never'
+        $psi.EnvironmentVariables['GIT_ASKPASS'] = ''
+        $ssh = "$env:SystemRoot\System32\OpenSSH\ssh.exe"
+        if (Test-Path -LiteralPath $ssh) {
+            $psi.EnvironmentVariables['GIT_SSH_COMMAND'] = ($ssh -replace '\\', '/') + ' -o BatchMode=yes'
+            # GIT_SSH_COMMAND overrides the user's core.sshCommand, which unsets this variable.
+            $psi.EnvironmentVariables.Remove('SSH_AUTH_SOCK')
+        }
+        $process = [System.Diagnostics.Process]::Start($psi)
+        $process.StandardInput.Close()
+        # Read and discard: a full pipe would block the child.
+        $process.BeginOutputReadLine()
+        $process.BeginErrorReadLine()
+        $process
+    } catch {
+        if ($process) { try { $process.Kill() } catch { Write-Verbose "$_" } }
+        Write-Warning "git fetch could not start: $RepoPath"
+        $null
+    }
+}
+
+function Wait-StartupFetch {
+    param([System.Diagnostics.Process]$Process, [string]$RepoPath, [int]$TimeoutMs = 3000)
+    if ($null -eq $Process) { return $false }
+    if (-not $Process.WaitForExit($TimeoutMs)) {
+        try { $Process.Kill() } catch { Write-Verbose "$_" }
+        Write-Warning "git fetch timed out after 3s: $RepoPath"
+        return $false
+    }
+    if ($Process.ExitCode -ne 0) {
+        Write-Warning "git fetch failed (exit $($Process.ExitCode)): $RepoPath"
+        return $false
+    }
+    $true
+}
+
 if (Get-Command git -ErrorAction SilentlyContinue) {
     # Launch all fetches in parallel
     $fetchDf = $null
     if (Test-Path "$DotfilesDir\.git") {
         Write-Host "git fetch $DotfilesDir ..."
-        $fetchDf = Start-Process -FilePath git -ArgumentList "-C $DotfilesDir fetch" -NoNewWindow -PassThru
+        $fetchDf = Start-StartupFetch -RepoPath $DotfilesDir
     }
     $fetchAg = $null
     if (Test-Path "$AgentsDir\.git") {
         Write-Host "git fetch agents ..."
-        $fetchAg = Start-Process -FilePath git -ArgumentList "-C $AgentsDir fetch" -NoNewWindow -PassThru
+        $fetchAg = Start-StartupFetch -RepoPath $AgentsDir
     }
     $fetchFa = $null
     if (Test-Path "$FornixAgentDir\.git") {
         Write-Host "git fetch fornix-agent ..."
-        $fetchFa = Start-Process -FilePath git -ArgumentList "-C $FornixAgentDir fetch" -NoNewWindow -PassThru
+        $fetchFa = Start-StartupFetch -RepoPath $FornixAgentDir
     }
 
     # Extra repos from ~/.config/dotfiles/fetch-repos.txt (one path per line, # = comment).
@@ -159,7 +211,7 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
                 }
                 if (Test-Path "$repo\.git") {
                     Write-Host "git fetch $repo ..."
-                    $extraFetches += @{ Path = $repo; Proc = (Start-Process -FilePath git -ArgumentList "-C `"$repo`" fetch" -NoNewWindow -PassThru) }
+                    $extraFetches += @{ Path = $repo; Proc = (Start-StartupFetch -RepoPath $repo) }
                 }
             }
     }
@@ -167,10 +219,7 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
 
     # Wait for dotfiles fetch and merge
     if ($fetchDf) {
-        if (-not $fetchDf.WaitForExit(3000)) {
-            $fetchDf.Kill()
-            Write-Warning "git fetch timed out after 3s — skipped"
-        } elseif ($fetchDf.ExitCode -eq 0) {
+        if (Wait-StartupFetch -Process $fetchDf -RepoPath $DotfilesDir) {
             git -C $DotfilesDir merge --ff-only --no-summary FETCH_HEAD 2>$null
             if ($LASTEXITCODE -ne 0) {
                 # ff-only failed — check if diverged (force push scenario)
@@ -196,17 +245,10 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
     }
 
     # Wait for optional fetches and merge
-    if ($fetchAg) {
-        if (-not $fetchAg.WaitForExit(3000)) { $fetchAg.Kill() }
-        elseif ($fetchAg.ExitCode -eq 0) { git -C $AgentsDir merge --ff-only --no-summary FETCH_HEAD 2>$null }
-    }
-    if ($fetchFa) {
-        if (-not $fetchFa.WaitForExit(3000)) { $fetchFa.Kill() }
-        elseif ($fetchFa.ExitCode -eq 0) { git -C $FornixAgentDir merge --ff-only --no-summary FETCH_HEAD 2>$null }
-    }
+    if (Wait-StartupFetch -Process $fetchAg -RepoPath $AgentsDir) { git -C $AgentsDir merge --ff-only --no-summary FETCH_HEAD 2>$null }
+    if (Wait-StartupFetch -Process $fetchFa -RepoPath $FornixAgentDir) { git -C $FornixAgentDir merge --ff-only --no-summary FETCH_HEAD 2>$null }
     foreach ($ef in $extraFetches) {
-        if (-not $ef.Proc.WaitForExit(3000)) { $ef.Proc.Kill() }
-        elseif ($ef.Proc.ExitCode -eq 0) { git -C $ef.Path merge --ff-only --no-summary FETCH_HEAD 2>$null }
+        if (Wait-StartupFetch -Process $ef.Proc -RepoPath $ef.Path) { git -C $ef.Path merge --ff-only --no-summary FETCH_HEAD 2>$null }
     }
 }
 

@@ -158,6 +158,13 @@ else
     fail ".profile_common: agents fetch missing BatchMode=yes subshell guard"
 fi
 
+# Static only; tests/main-startup-fetch-detach.Tests.ps1 checks that the child really receives it.
+if grep -qE '^[^#]*-o BatchMode=yes' "$DOTFILES_DIR/install/win/profile.ps1"; then
+    pass "profile.ps1: startup fetch sets BatchMode=yes"
+else
+    fail "profile.ps1: startup fetch missing BatchMode=yes"
+fi
+
 echo ""
 echo "--- Normal: extra-repo list is read from ~/.config/dotfiles/fetch-repos.txt ---"
 
