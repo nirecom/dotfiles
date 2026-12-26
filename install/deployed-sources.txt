@@ -1,0 +1,53 @@
+# deployed-sources.txt — how the installers deploy each file of this repo.
+# Format and roles: the header of install/deployed-sources.txt in the agents repo owns them.
+# Reader: skills/worktree-end/scripts/detect-restart-installer.js in the agents repo, which decides
+# from this file whether a merged PR needs an installer rerun.
+# Scripts the installers run stay undeclared: any change to them under install/ needs a rerun.
+# When an installer starts or stops using a file, update its rows in the same change.
+
+runtime-data install/deployed-sources.txt required
+
+symlink-source .bash_profile required
+symlink-source .zshrc required
+symlink-source .vimrc required
+symlink-source .editorconfig required
+symlink-source .tmux.conf required
+symlink-source .inputrc required
+symlink-source .config/git/ required
+symlink-source .config/starship.toml required
+symlink-source .config/starship-powershell.toml required
+symlink-source .emacs.d/init.el required
+symlink-source .emacs.d/inits/ required
+symlink-source .profile_qnap required
+symlink-source filetype.vim required
+symlink-source install/win/profile.ps1 required
+
+copy-source config/win/powertoys/keyboard-manager/default.json required
+copy-source config/win/powertoys/keyboard-manager/settings.json required
+copy-source source-highlight/esc.style required
+copy-source install/qnap/autorun.sh required
+
+apply-source config/vscode-extensions.txt required
+
+docs install/linux/README.md required
+docs install/linux/CLAUDE.md required
+
+# Called by no installer; a call that is only commented out counts as no call.
+unreached install/linux/claude-code.sh required
+unreached install/linux/ecs-cli.asc required
+unreached install/linux/emacs.sh required
+unreached install/linux/flutter.sh required
+unreached install/linux/go.sh required
+unreached install/linux/kompose.sh required
+unreached install/linux/kotlin.sh required
+unreached install/linux/os-init.sh required
+unreached install/linux/ostest.sh required
+unreached install/linux/rbenv-ruby.sh required
+unreached install/linux/react/ required
+unreached install/linux/session-sync-init.sh required
+unreached install/linux/smartmontools.sh required
+unreached install/linux/softether.sh required
+unreached install/linux/solarized.sh required
+unreached install/linux/sshd.sh required
+unreached install/linux/sudoers.sh required
+unreached install/linux/terraformer.sh required
